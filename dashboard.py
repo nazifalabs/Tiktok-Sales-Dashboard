@@ -1,17 +1,33 @@
+import os
 import streamlit as st
 import pandas as pd
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 
 # 1. Page configuration
 st.set_page_config(page_title="TikTok Executive Dashboard", page_icon="📊", layout="wide")
 st.title("📊 TikTok Shop Executive Sales & Target Dashboard")
 st.caption("Live interactive dashboard powered by SQLite (`database/company.db`) + Streamlit")
 
+# Ensure 'database' folder exists on Streamlit Cloud and auto-seed if empty
+os.makedirs('database', exist_ok=True)
 engine = create_engine('sqlite:///database/company.db')
 
-# ==========================================
-# 2. SIDEBAR: DRAG-AND-DROP EXCEL UPLOADER
-# ==========================================
+if not inspect(engine).has_table('tiktok_orders') and os.path.exists('tiktok_sales_practice.xlsx'):
+    seed_orders = pd.read_excel('tiktok_sales_practice.xlsx', sheet_name='Orders')
+    seed_orders.columns = seed_orders.columns.str.strip().str.lower().str.replace(' ', '_')
+    seed_orders = seed_orders.drop_duplicates(subset=['order_id']).copy()
+    seed_orders['revenue'] = pd.to_numeric(seed_orders['revenue'], errors='coerce').fillna(0)
+    seed_orders['order_date'] = pd.to_datetime(seed_orders['order_date'], format='mixed', errors='coerce').dt.strftime('%Y-%m-%d')
+    for col in ['region', 'category', 'traffic_source', 'status']:
+        if col in seed_orders.columns:
+            seed_orders[col] = seed_orders[col].fillna('Unknown').astype(str).str.strip().str.title()
+    seed_orders.to_sql('tiktok_orders', con=engine, if_exists='replace', index=False)
+
+    seed_targets = pd.read_excel('tiktok_sales_practice.xlsx', sheet_name='Targets')
+    seed_targets.columns = seed_targets.columns.str.strip().str.lower().str.replace(' ', '_')
+    seed_targets['category'] = seed_targets['category'].str.strip().str.title()
+    seed_targets.to_sql('category_targets', con=engine, if_exists='replace', index=False)
+
 st.sidebar.header("📤 Upload New Excel File")
 upload_mode = st.sidebar.radio(
     "Upload Mode",
